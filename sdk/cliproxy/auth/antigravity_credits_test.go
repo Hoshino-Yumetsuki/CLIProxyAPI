@@ -651,4 +651,27 @@ func TestAntigravityCreditsAllowsTargetQuotaGuards(t *testing.T) {
 			t.Fatal("expected switched model state with pure quota 429 and expired non-capacity/non-quota cooldowns to be allowed")
 		}
 	})
+
+func TestIsAuthBlockedForModel_GeminiNotBlockedWhenOnlyClaudeInCooldown(t *testing.T) {
+	now := time.Now()
+	next := now.Add(10 * time.Minute)
+	auth := &Auth{
+		ID:       "ag-3",
+		Provider: "antigravity",
+		ModelStates: map[string]*ModelState{
+			"claude-sonnet-4-6": {
+				Unavailable:    true,
+				NextRetryAfter: next,
+				Quota: QuotaState{
+					Exceeded:      true,
+					NextRecoverAt: next,
+				},
+			},
+		},
+	}
+
+	blocked, reason, _ := isAuthBlockedForModel(auth, "gemini-3-flash", now)
+	if blocked {
+		t.Fatalf("gemini should not be blocked when only claude has model state, got reason=%v", reason)
+	}
 }
