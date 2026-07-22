@@ -63,14 +63,30 @@ func TestAntigravityDynamicRegistrationLifecycle(t *testing.T) {
 	t.Cleanup(func() { GlobalModelRegistry().UnregisterClient(auth.ID) })
 	svc.registerModelsForAuth(t.Context(), auth)
 	svc.WaitAntigravityProbes()
-	assertModels := func(want ...string) {
+	fullCatalog := map[string]bool{
+		"my-model":             true,
+		"tenant/my-model":      true,
+		"not-in-static":        true,
+		"tenant/not-in-static": true,
+	}
+	allowedOnlyCatalog := map[string]bool{
+		"my-model":        true,
+		"tenant/my-model": true,
+	}
+	assertModels := func(want bool, expect map[string]bool) {
 		t.Helper()
 		models := GlobalModelRegistry().GetModelsForClient(auth.ID)
-		if len(models) != len(want) {
-			t.Fatalf("registered models = %v, want %v", models, want)
+		if !want {
+			if len(models) != 0 {
+				t.Fatalf("expected empty catalog: %v", models)
+			}
+			return
+		}
+		if len(models) != len(expect) {
+			t.Fatalf("expected catalog %v, got %v", expect, models)
 		}
 		for _, m := range models {
-			if !slices.Contains(want, m.ID) {
+			if !expect[m.ID] {
 				t.Fatalf("unentitled model %s", m.ID)
 			}
 			if (m.ID == "my-model" || m.ID == "tenant/my-model") && (m.ContextLength <= 1 || !m.SupportsWebSearch) {
@@ -78,7 +94,7 @@ func TestAntigravityDynamicRegistrationLifecycle(t *testing.T) {
 			}
 		}
 	}
-	assertModels("my-model", "tenant/my-model", "not-in-static", "tenant/not-in-static")
+	assertModels(true, fullCatalog)
 	svc.refreshAntigravityModels(t.Context())
 	svc.WaitAntigravityProbes()
 	if calls.Load() != 1 {
@@ -98,27 +114,28 @@ func TestAntigravityDynamicRegistrationLifecycle(t *testing.T) {
 	status.Store(503)
 	svc.refreshAntigravityModels(t.Context())
 	svc.WaitAntigravityProbes()
-	assertModels("my-model", "tenant/my-model", "not-in-static", "tenant/not-in-static")
+	assertModels(true, fullCatalog)
 	// A successful empty catalog revokes all registrations, without disabling the auth.
 	expire()
 	status.Store(200)
 	response.Store(map[string]any{"models": map[string]any{}})
 	svc.refreshAntigravityModels(t.Context())
 	svc.WaitAntigravityProbes()
-	assertModels()
+	assertModels(false, allowedOnlyCatalog)
 	current, _ := manager.GetByID(auth.ID)
 	if current.Disabled {
 		t.Fatal("empty catalog disabled credential")
 	}
-	// Registration from cache must not temporarily restore static-only models.
+	// Registration from the last-success live cache must not restore static-only models;
+	// the upstream remains empty, so the re-published catalog is the cached live one.
 	svc.registerModelsForAuth(t.Context(), current)
 	svc.WaitAntigravityProbes()
-	assertModels()
+	assertModels(false, allowedOnlyCatalog)
 	expire()
 	response.Store(map[string]any{"models": map[string]any{allowed: map[string]any{}}, "webSearchModelIds": []string{allowed}})
 	svc.refreshAntigravityModels(t.Context())
 	svc.WaitAntigravityProbes()
-	assertModels("my-model", "tenant/my-model")
+	assertModels(true, allowedOnlyCatalog)
 	if len(registry.GetAntigravityModels()) < 3 {
 		t.Fatal("static catalog mutated")
 	}

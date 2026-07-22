@@ -181,6 +181,10 @@ type Service struct {
 	antigravityRemovedEpochs      map[string]antigravityRemovedEpochEntry
 	antigravitySnapshotsClosed    bool
 	antigravitySuppressionOwner   atomic.Uint64
+
+	// liveModelCache stores last-success per-auth upstream model lists (mem + disk).
+	liveModelCacheMu sync.RWMutex
+	liveModelCache   map[string]liveModelCacheEntry
 }
 
 // SetResultPolicy sets an execution result policy on the underlying core auth manager.
