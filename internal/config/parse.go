@@ -47,6 +47,7 @@ func standbyConfig() *Config {
 	cfg := &Config{CredentialInFlight: DefaultCredentialInFlightConfig()}
 	cfg.NormalizePluginsConfig()
 	cfg.NormalizeClaudeConfig()
+	cfg.UsageAPI.Normalize()
 	return cfg
 }
 
@@ -157,6 +158,7 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
 
 	cfg.NormalizePluginsConfig()
 	cfg.NormalizeClaudeConfig()
+	cfg.UsageAPI.Normalize()
 	if errResolvePluginsDir := cfg.ResolvePluginsDir(); errResolvePluginsDir != nil && cfg.Plugins.Enabled {
 		return nil, errResolvePluginsDir
 	}

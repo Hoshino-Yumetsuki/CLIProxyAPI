@@ -9,4 +9,9 @@ const (
 	DefaultDiscoveryServiceType  = "_ai-gateway._tcp"
 	DefaultKVStorePath           = "kv.db"
 	DefaultThoughtSignatureTTL   = 7 * 24 * time.Hour
+
+	// DefaultUsageAPICacheSeconds is the default cache lifetime for user-facing usage reports.
+	DefaultUsageAPICacheSeconds = 60
+	// MaxUsageAPICacheSeconds bounds the configured usage report cache lifetime.
+	MaxUsageAPICacheSeconds = 3600
 )
