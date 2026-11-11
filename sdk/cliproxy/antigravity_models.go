@@ -12,6 +12,10 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -747,6 +751,9 @@ func resetAntigravityAICodeProbeCaches() {
 }
 
 type antigravityModelCapabilityHints struct {
+	catalogModels         map[string]sdkauth.AntigravityCatalogModel
+	unavailableModelIDs   map[string]struct{}
+	aicodeCatalogEndpoint string
 	WebSearchModelIDs map[string]struct{}
 	// Nil means unknown; an empty non-nil set is an authoritative empty catalog.
 	ModelIDs                                     map[string]struct{}
@@ -1413,7 +1420,7 @@ func (s *Service) fetchAntigravityModelCapabilityHints(ctx context.Context, auth
 		if status == antigravityProbeStatusSuccess && hints.ModelIDs != nil {
 			liveModels := addAntigravityCatalogModelInfos(nil, hints, nil, true)
 			if len(liveModels) > 0 {
-				s.storeLiveModelCache(probeAuth.ID, "antigravity", liveModels)
+				s.storeLiveModelCache("antigravity", liveModels)
 			}
 		}
 		terminalFailureKey := antigravityTerminalAuthFailureKey(probeAuth, accessToken)
@@ -2800,34 +2807,29 @@ func shouldSkipAntigravityFetchedModelID(modelID string) bool {
 	}
 }
 
-// antigravityDiscoveredModels constructs only metadata supplied by the API.
-// Existing registrations retain their richer static or plugin capabilities.
-func antigravityDiscoveredModels(hints antigravityModelCapabilityHints) []*ModelInfo {
-	ids := make([]string, 0, len(hints.Models))
-	for id := range hints.Models {
-		ids = append(ids, id)
+func applyAntigravityFetchedModelCapabilities(models []*ModelInfo, hints antigravityModelCapabilityHints) []*ModelInfo {
+	if len(models) == 0 || (len(hints.WebSearchModelIDs) == 0 && len(hints.modelThinkingLevels) == 0) {
+		return models
 	}
 	for _, model := range models {
 		if model == nil {
 			continue
 		}
-		displayName := strings.TrimSpace(entry.DisplayName)
-		if displayName == "" {
-			displayName = modelID
+		modelID := normalizeAntigravityFetchedModelID(model.ID)
+		if _, ok := hints.WebSearchModelIDs[modelID]; ok {
+			model.SupportsWebSearch = true
 		}
-		_, webSearch := hints.WebSearchModelIDs[normalizeAntigravityFetchedModelID(modelID)]
-		models = append(models, &ModelInfo{
-			ID:                  modelID,
-			Object:              "model",
-			OwnedBy:             "antigravity",
-			Type:                "antigravity",
-			Name:                modelID,
-			DisplayName:         displayName,
-			Description:         displayName,
-			ContextLength:       max(0, entry.MaxTokens),
-			MaxCompletionTokens: max(0, entry.MaxOutputTokens),
-			SupportsWebSearch:   webSearch,
-		})
+		if level := strings.TrimSpace(hints.modelThinkingLevels[modelID]); level != "" {
+			if model.Thinking == nil {
+				model.Thinking = &registry.ThinkingSupport{
+					Levels: []string{strings.Clone(level)},
+				}
+			} else if model.Thinking.Min == 0 && model.Thinking.Max == 0 && len(model.Thinking.Levels) > 0 && !slices.Contains(model.Thinking.Levels, level) {
+				copyThinking := *model.Thinking
+				copyThinking.Levels = append(append([]string(nil), model.Thinking.Levels...), strings.Clone(level))
+				model.Thinking = &copyThinking
+			}
+		}
 	}
 	return models
 }
@@ -3049,7 +3051,7 @@ func (s *Service) antigravityModelsForHintsWithConfig(auth *coreauth.Auth, hints
 		// Authoritative empty catalog revokes everything, even a cached live list.
 		models = []*ModelInfo{}
 	case len(hints.ModelIDs) > 0:
-		if live := s.loadLiveModelCache(auth.ID, "antigravity"); len(live) > 0 {
+		if live, _ := s.loadLiveModelCache("antigravity"); len(live) > 0 {
 			// The live upstream catalog is authoritative; the static intersection
 			// would drop models the account can actually use.
 			models = mergeLiveWithStatic(live, staticModels, "antigravity", "antigravity")
