@@ -651,6 +651,7 @@ func TestAntigravityCreditsAllowsTargetQuotaGuards(t *testing.T) {
 			t.Fatal("expected switched model state with pure quota 429 and expired non-capacity/non-quota cooldowns to be allowed")
 		}
 	})
+}
 
 func TestIsAuthBlockedForModel_GeminiNotBlockedWhenOnlyClaudeInCooldown(t *testing.T) {
 	now := time.Now()

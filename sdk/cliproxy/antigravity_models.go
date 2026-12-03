@@ -754,7 +754,7 @@ type antigravityModelCapabilityHints struct {
 	catalogModels         map[string]sdkauth.AntigravityCatalogModel
 	unavailableModelIDs   map[string]struct{}
 	aicodeCatalogEndpoint string
-	WebSearchModelIDs map[string]struct{}
+	WebSearchModelIDs     map[string]struct{}
 	// Nil means unknown; an empty non-nil set is an authoritative empty catalog.
 	ModelIDs                                     map[string]struct{}
 	modelEnums                                   map[string]string

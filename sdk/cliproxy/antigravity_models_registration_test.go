@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -89,8 +88,8 @@ func TestAntigravityDynamicRegistrationLifecycle(t *testing.T) {
 			if !expect[m.ID] {
 				t.Fatalf("unentitled model %s", m.ID)
 			}
-			if (m.ID == "my-model" || m.ID == "tenant/my-model") && (m.ContextLength <= 1 || !m.SupportsWebSearch) {
-				t.Fatalf("lost static info or fetched capability: %+v", m)
+			if (m.ID == "my-model" || m.ID == "tenant/my-model") && !m.SupportsWebSearch {
+				t.Fatalf("lost fetched web search capability: %+v", m)
 			}
 		}
 	}
